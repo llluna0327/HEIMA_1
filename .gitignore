@@ -1,0 +1,9 @@
+**/target/
+.idea
+*.iml
+*.class
+*Test.java
+**/test/
+# 本地数据库和 JWT 配置仅保留示例
+/sky-server/src/main/resources/application.yml
+/sky-server/src/main/resources/application-dev.yml

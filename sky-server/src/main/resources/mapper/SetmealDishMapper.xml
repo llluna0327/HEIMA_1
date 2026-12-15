@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.sky.mapper.SetmealDishMapper">
+
+    <!-- 判断待删除的菜品是否被套餐引用 -->
+    <select id="countByDishIds" resultType="int">
+
+        SELECT COUNT(*)
+        FROM setmeal_dish
+        WHERE dish_id IN
+
+        <foreach collection="ids" item="id"
+                 open="(" separator="," close=")">
+            #{id}
+        </foreach>
+
+    </select>
+
+</mapper>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sky.mapper.SetmealMapper">
+    <!-- 一次停售所有包含该菜品的在售套餐，保留已停售套餐的原操作记录 -->
+    <update id="disableByDishId">
+        UPDATE setmeal s
+        INNER JOIN setmeal_dish sd ON sd.setmeal_id = s.id
+        SET s.status = 0,
+            s.update_time = #{setmeal.updateTime},
+            s.update_user = #{setmeal.updateUser}
+        WHERE sd.dish_id = #{dishId} AND s.status = 1
+    </update>
+</mapper>
