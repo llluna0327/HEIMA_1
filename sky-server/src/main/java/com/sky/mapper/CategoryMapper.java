@@ -33,4 +33,8 @@ public interface CategoryMapper {
 
     // 根据类型查询已启用的分类
     List<Category> list(@Param("type") Integer type);
+
+    // 保存套餐时确认分类有效，避免选入菜品分类
+    @Select("SELECT id FROM category WHERE id = #{id} AND type = 2 AND status = 1 FOR UPDATE")
+    Long lockEnabledSetmealCategory(@Param("id") Long id);
 }

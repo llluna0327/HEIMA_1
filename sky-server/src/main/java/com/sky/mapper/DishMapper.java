@@ -42,4 +42,7 @@ public interface DishMapper {
 
     // 套餐编辑页只允许选择在售菜品
     List<Dish> listOnSale(@Param("categoryId") Long categoryId);
+
+    // 锁定套餐涉及的菜品，读取最新的售价和起售状态
+    List<Dish> lockByIds(@Param("ids") List<Long> ids);
 }

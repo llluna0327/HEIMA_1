@@ -124,4 +124,9 @@
         </if>
         ORDER BY update_time DESC, id DESC
     </select>
+    <select id="lockByIds" resultType="com.sky.entity.Dish">
+        SELECT id, name, price, status FROM dish WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY id FOR UPDATE
+    </select>
 </mapper>

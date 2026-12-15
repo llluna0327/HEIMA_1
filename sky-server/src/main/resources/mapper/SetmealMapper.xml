@@ -11,4 +11,50 @@
             s.update_user = #{setmeal.updateUser}
         WHERE sd.dish_id = #{dishId} AND s.status = 1
     </update>
+    <!-- 主键回填后，用套餐 ID 批量保存明细 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO setmeal (category_id, name, price, status, description, image,
+                             create_time, update_time, create_user, update_user)
+        VALUES (#{categoryId}, #{name}, #{price}, #{status}, #{description}, #{image},
+                #{createTime}, #{updateTime}, #{createUser}, #{updateUser})
+    </insert>
+
+    <!-- 起售停售只传 id 和 status，不覆盖套餐基本信息 -->
+    <update id="update">
+        UPDATE setmeal
+        <set>
+            <if test="categoryId != null">category_id = #{categoryId},</if>
+            <if test="name != null">name = #{name},</if>
+            <if test="price != null">price = #{price},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="image != null">image = #{image},</if>
+            <if test="status != null">status = #{status},</if>
+            update_time = #{updateTime}, update_user = #{updateUser}
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <!-- 分页只关联分类，避免一份套餐的多条明细占用多行 -->
+    <select id="pageQuery" resultType="com.sky.vo.SetmealVO">
+        SELECT s.id, s.name, s.price, s.status, s.category_id, s.image,
+               s.description, s.update_time, c.name AS category_name
+        FROM setmeal s LEFT JOIN category c ON s.category_id = c.id
+        <where>
+            <if test="name != null and name != ''">AND s.name LIKE CONCAT('%', #{name}, '%')</if>
+            <if test="categoryId != null">AND s.category_id = #{categoryId}</if>
+            <if test="status != null">AND s.status = #{status}</if>
+        </where>
+        ORDER BY s.update_time DESC, s.id DESC
+    </select>
+
+    <select id="lockByIds" resultType="com.sky.entity.Setmeal">
+        SELECT id, status FROM setmeal WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY id FOR UPDATE
+    </select>
+
+    <delete id="deleteByIds">
+        DELETE FROM setmeal WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
 </mapper>

@@ -166,14 +166,19 @@ public class DishServiceImpl implements DishService {
         return dishVO;
     }
 
-//批量删除
-
+    // 批量删除菜品和口味
     @Override
     @Transactional
-    public void deleteBatch(List<Long>ids) {
-        if(ids == null || ids.isEmpty())throw new DeletionNotAllowedException("请选择要删除的商品");
+    public void deleteBatch(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            throw new DeletionNotAllowedException("请选择要删除的菜品");
+        }
         
-// 1. 检查是否存在起售中的菜品
+        // 与套餐选菜共用菜品行锁，避免校验关联后又有新套餐引用该菜品
+        if (dishMapper.lockByIds(ids).size() != ids.size()) {
+            throw new DeletionNotAllowedException("菜品不存在或ID重复");
+        }
+        // 1. 检查是否存在起售中的菜品
         int count = dishMapper.countOnSaleByIds(ids);
 
         if (count > 0) {
@@ -182,7 +187,7 @@ public class DishServiceImpl implements DishService {
             );
         }
 
-// 2. 检查是否存在被套餐引用的菜品
+        // 2. 检查是否存在被套餐引用的菜品
         count = setmealDishMapper.countByDishIds(ids);
 
         if (count > 0) {
@@ -192,13 +197,8 @@ public class DishServiceImpl implements DishService {
         }
 
 
-        dishFlavorMapper.deleteByDishIds(
-                ids
-        );
-
-        int rows=dishMapper.deleteByIds(ids);
-
-        // 6. 本例要求传入的ID不重复且全部存在
+        dishFlavorMapper.deleteByDishIds(ids);
+        int rows = dishMapper.deleteByIds(ids);
         // 删除数量不一致时抛出异常，回滚整个事务
         if (rows != ids.size()) {
             throw new DeletionNotAllowedException("菜品不存在或ID重复");
