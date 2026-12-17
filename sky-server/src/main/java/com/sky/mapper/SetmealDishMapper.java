@@ -20,4 +20,9 @@ public interface SetmealDishMapper {
 
     int deleteBySetmealIds(@Param("ids") List<Long> ids);
 
+    // 锁定并读取最新的套餐明细
+    @Select("SELECT * FROM setmeal_dish " +
+            "WHERE setmeal_id = #{id} " +
+            "ORDER BY id FOR UPDATE")
+    List<SetmealDish> lockBySetmealId(@Param("id") Long id);
 }

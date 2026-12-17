@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sky.mapper.OrderMapper">
+    <!-- 保存下单时的收货信息，后续修改地址簿不会影响历史订单。 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO orders (
+            number, status, user_id, address_book_id, order_time,
+            pay_method, pay_status, amount, remark,
+            phone, address, consignee, user_name,
+            estimated_delivery_time, delivery_status, pack_amount,
+            tableware_number, tableware_status
+        ) VALUES (
+            #{number}, #{status}, #{userId}, #{addressBookId}, #{orderTime},
+            #{payMethod}, #{payStatus}, #{amount}, #{remark},
+            #{phone}, #{address}, #{consignee}, #{userName},
+            #{estimatedDeliveryTime}, #{deliveryStatus}, #{packAmount},
+            #{tablewareNumber}, #{tablewareStatus}
+        )
+    </insert>
+
+    <select id="getByNumberAndUserId" resultType="com.sky.entity.Orders">
+        SELECT * FROM orders
+        WHERE number = #{number} AND user_id = #{userId}
+    </select>
+
+    <!-- 只允许待付款且未支付的订单完成支付，防止重复请求覆盖首次结账时间。 -->
+    <update id="paySuccess">
+        UPDATE orders
+        SET status = #{status},
+            pay_status = #{payStatus},
+            pay_method = #{payMethod},
+            checkout_time = #{checkoutTime}
+        WHERE id = #{id} AND user_id = #{userId}
+          AND status = 1 AND pay_status = 0
+    </update>
+    <!-- 先对订单分页，明细另行批量查询，避免一张订单被拆到多页。 -->
+    <select id="pageQuery" resultType="com.sky.entity.Orders">
+        SELECT * FROM orders
+        <where>
+            <if test="userId != null">AND user_id = #{userId}</if>
+            <if test="number != null and number != ''">AND number LIKE CONCAT('%', #{number}, '%')</if>
+            <if test="phone != null and phone != ''">AND phone LIKE CONCAT('%', #{phone}, '%')</if>
+            <if test="status != null">AND status = #{status}</if>
+            <if test="beginTime != null">AND order_time &gt;= #{beginTime}</if>
+            <if test="endTime != null">AND order_time &lt;= #{endTime}</if>
+        </where>
+        ORDER BY order_time DESC, id DESC
+    </select>
+
+    <select id="statistics" resultType="com.sky.vo.OrderStatisticsVO">
+        SELECT COUNT(CASE WHEN status = 2 THEN 1 END) AS toBeConfirmed,
+               COUNT(CASE WHEN status = 3 THEN 1 END) AS confirmed,
+               COUNT(CASE WHEN status = 4 THEN 1 END) AS deliveryInProgress
+        FROM orders
+        WHERE status IN (2, 3, 4)
+    </select>
+
+    <update id="advance">
+        UPDATE orders
+        SET status = #{toStatus}
+        <if test="toStatus == 5">, delivery_time = NOW()</if>
+        WHERE id = #{id} AND status = #{fromStatus} AND pay_status = 1
+    </update>
+</mapper>

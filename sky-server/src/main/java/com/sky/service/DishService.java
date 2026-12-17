@@ -29,4 +29,7 @@ public interface DishService {
 
     // 按分类查询在售菜品
     List<Dish> list(Long categoryId);
+
+    // 用户端按分类查询在售菜品及对应口味
+    List<DishVO> listWithFlavor(Long categoryId);
 }

@@ -20,11 +20,15 @@ import com.sky.result.PageResult;
 import com.sky.service.DishService;
 import com.sky.vo.DishVO;
 import org.springframework.beans.BeanUtils;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class DishServiceImpl implements DishService {
@@ -61,6 +65,8 @@ public class DishServiceImpl implements DishService {
     // 菜品修改和口味替换共用一个事务，任一步失败都回滚
     @Override
     @Transactional
+    // 编辑页也能停售菜品，关联套餐会被 SQL 同步停售。
+    @CacheEvict(cacheNames = "setmealCache", allEntries = true, condition = "#dishDTO.status == 0")
     public void updateWithFlavor(DishDTO dishDTO) {
         Long dishId = dishDTO.getId();
         if (dishId == null) {
@@ -87,6 +93,8 @@ public class DishServiceImpl implements DishService {
 
     @Override
     @Transactional
+    // 重新起售菜品不会自动恢复套餐，只在停售时清理套餐缓存。
+    @CacheEvict(cacheNames = "setmealCache", allEntries = true, condition = "#status == 0")
     public void startOrStop(Integer status, Long id) {
         if (id == null || status == null) {
             throw new BaseException("菜品ID和状态不能为空");
@@ -203,6 +211,51 @@ public class DishServiceImpl implements DishService {
         if (rows != ids.size()) {
             throw new DeletionNotAllowedException("菜品不存在或ID重复");
         }
+    }
+
+
+    @Override
+    public List<DishVO> listWithFlavor(Long categoryId) {
+
+        // 1. 查询该分类下所有在售菜品
+        List<Dish> dishes = dishMapper.listOnSale(categoryId);
+
+        // 2. 没有菜品直接返回空集合
+        if (dishes.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // 3. 提取所有菜品ID
+        List<Long> ids = dishes.stream()
+                .map(Dish::getId)
+                .collect(Collectors.toList());
+
+        // 4. 批量查询所有菜品对应的口味
+        List<DishFlavor> flavors = dishFlavorMapper.getByDishIds(ids);
+
+        // 5. 按照菜品ID对口味进行分组
+        Map<Long, List<DishFlavor>> flavorMap = flavors.stream()
+                .collect(Collectors.groupingBy(DishFlavor::getDishId));
+
+        // 6. 组装菜品和口味数据
+        List<DishVO> dishVOList = new ArrayList<>();
+
+        for (Dish dish : dishes) {
+
+            DishVO dishVO = new DishVO();
+
+            // 复制菜品基本属性
+            BeanUtils.copyProperties(dish, dishVO);
+
+            // 根据菜品ID获取对应口味，没有口味则使用空集合
+            dishVO.setFlavors(
+                    flavorMap.getOrDefault(dish.getId(), Collections.emptyList())
+            );
+
+            dishVOList.add(dishVO);
+        }
+
+        return dishVOList;
     }
 
 }

@@ -20,6 +20,8 @@ import com.sky.result.PageResult;
 import com.sky.service.SetmealService;
 import com.sky.vo.SetmealVO;
 import org.springframework.beans.BeanUtils;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -42,8 +44,16 @@ public class SetmealServiceImpl implements SetmealService {
         this.categories = categories;
     }
 
+    // 每个分类缓存一份列表，命中时 Spring 直接返回缓存，未命中时才执行查询。
+    @Override
+    @Cacheable(cacheNames = "setmealCache", key = "#categoryId")
+    public List<Setmeal> listOnSale(Long categoryId) {
+        return setmeals.listOnSale(categoryId);
+    }
+
     @Override
     @Transactional
+    @CacheEvict(cacheNames = "setmealCache", key = "#dto.categoryId")
     public void saveWithDish(SetmealDTO dto) {
         Setmeal meal = prepareMeal(dto);
         List<SetmealDish> items = dto.getSetmealDishes();
@@ -80,6 +90,8 @@ public class SetmealServiceImpl implements SetmealService {
 
     @Override
     @Transactional
+    // 套餐可能从一个分类移到另一个分类，清理所有分类以免旧分类残留。
+    @CacheEvict(cacheNames = "setmealCache", allEntries = true)
     public void updateWithDish(SetmealDTO dto) {
         Long id = dto.getId();
         if (id == null) {
@@ -99,20 +111,57 @@ public class SetmealServiceImpl implements SetmealService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = "setmealCache", allEntries = true)
     public void startOrStop(Integer status, Long id) {
-        if (!StatusConstant.ENABLE.equals(status) && !StatusConstant.DISABLE.equals(status)) {
+
+        // 1. 校验状态是否合法
+        if (!StatusConstant.ENABLE.equals(status)
+                && !StatusConstant.DISABLE.equals(status)) {
             throw new BaseException("套餐状态只能为0或1");
         }
-        lockMeals(Collections.singletonList(id));
-        if (StatusConstant.ENABLE.equals(status)) {
-            // 保存后菜品可能已停售。起售前重新检查，不能只相信编辑时的结果
-            checkDishes(details.listBySetmealId(id), false);
+
+        if (id == null) {
+            throw new BaseException("套餐ID不能为空");
         }
-        setmeals.update(Setmeal.builder().id(id).status(status).build());
+
+        // 2. 起售套餐
+        if (StatusConstant.ENABLE.equals(status)) {
+
+            // 首先查询套餐包含的菜品
+            List<SetmealDish> items = details.listBySetmealId(id);
+
+            // 锁定菜品并检查起售状态
+            checkDishes(items, false);
+
+            // 再锁定套餐，统一加锁顺序
+            lockMeals(Collections.singletonList(id));
+
+            // 获取最新的套餐明细，防止查询期间套餐组成发生变化
+            List<SetmealDish> latest = details.lockBySetmealId(id);
+
+            // 如果套餐组成发生变化，终止本次起售
+            if (!items.equals(latest)) {
+                throw new BaseException("套餐内容已发生变化，请刷新后重试");
+            }
+
+        } else {
+
+            // 停售套餐无需检查菜品状态
+            lockMeals(Collections.singletonList(id));
+        }
+
+        // 3. 更新套餐状态
+        Setmeal meal = Setmeal.builder()
+                .id(id)
+                .status(status)
+                .build();
+
+        setmeals.update(meal);
     }
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = "setmealCache", allEntries = true)
     public void deleteBatch(List<Long> ids) {
         for (Setmeal meal : lockMeals(ids)) {
             if (StatusConstant.ENABLE.equals(meal.getStatus())) {

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sky.mapper.OrderDetailMapper">
+    <!-- 每条明细保存商品快照，amount 为下单时的单价。明细主键由数据库生成。 -->
+    <insert id="insertBatch">
+        INSERT INTO order_detail (
+            name, image, order_id, dish_id, setmeal_id, dish_flavor, number, amount
+        ) VALUES
+        <foreach collection="details" item="detail" separator=",">
+            (#{detail.name}, #{detail.image}, #{detail.orderId}, #{detail.dishId},
+             #{detail.setmealId}, #{detail.dishFlavor}, #{detail.number}, #{detail.amount})
+        </foreach>
+    </insert>
+    <select id="listByOrderIds" resultType="com.sky.entity.OrderDetail">
+        SELECT * FROM order_detail WHERE order_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY order_id, id
+    </select>
+</mapper>

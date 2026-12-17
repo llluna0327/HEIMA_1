@@ -8,23 +8,32 @@ import com.sky.result.PageResult;
 import com.sky.result.Result;
 import com.sky.service.DishService;
 import com.sky.vo.DishVO;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
 
-@RestController
+@RestController("adminRestController")
 @RequestMapping("/admin/dish")
 public class DishController {
-    private final DishService dishService;
 
-    public DishController(DishService dishService) {
+    private final DishService dishService;
+    private final RedisTemplate<String, Object> redisTemplate;
+
+    public DishController(DishService dishService,
+                          RedisTemplate<String, Object> redisTemplate) {
         this.dishService = dishService;
+        this.redisTemplate = redisTemplate;
     }
 
     // 新增菜品及对应口味
+    //先更新再删缓存
     @PostMapping
     public Result<Void> save(@RequestBody DishDTO dishDTO) {
         dishService.saveWithFlavor(dishDTO);
+        String key="dish_"+dishDTO.getCategoryId();
+        redisTemplate.delete(key);
         return Result.success();
     }
 
@@ -39,6 +48,8 @@ public class DishController {
     public Result<Void> startOrStop(@PathVariable("status") Integer status,
                                     @RequestParam("id") Long id) {
         dishService.startOrStop(status, id);
+        // 清理所有菜品缓存
+        cleanCache("dish_*");
         return Result.success();
     }
 
@@ -59,13 +70,33 @@ public class DishController {
     @PutMapping
     public Result<Void> update(@RequestBody DishDTO dishDTO) {
         dishService.updateWithFlavor(dishDTO);
+        // 清理所有菜品缓存
+        cleanCache("dish_*");
         return Result.success();
     }
 
     @DeleteMapping
     public Result<Void> delete(@RequestParam("ids") List<Long> ids) {
         dishService.deleteBatch(ids);
+        // 清理所有菜品缓存
+        cleanCache("dish_*");
         return Result.success();
     }
+
+    /**
+     * 根据匹配规则批量清理缓存
+     */
+    private void cleanCache(String pattern) {
+
+        // 获取所有符合条件的Key
+        Set<String> keys = redisTemplate.keys(pattern);
+
+        // 批量删除缓存
+        if (keys != null && !keys.isEmpty()) {
+            redisTemplate.delete(keys);
+        }
+    }
+
+
 
 }

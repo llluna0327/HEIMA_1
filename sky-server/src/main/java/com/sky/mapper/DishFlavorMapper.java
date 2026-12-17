@@ -21,4 +21,7 @@ public interface DishFlavorMapper {
     // 一个菜品可以有多种口味，按口味记录 ID 排序以保持回显顺序稳定
     @Select("SELECT * FROM dish_flavor WHERE dish_id = #{dishId} ORDER BY id")
     List<DishFlavor> getByDishId(@Param("dishId") Long dishId);
+
+    // 一次查询多道菜的口味，避免在循环中逐个查询
+    List<DishFlavor> getByDishIds(@Param("ids") List<Long> ids);
 }
